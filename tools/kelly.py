@@ -1,6 +1,6 @@
 """Kelly e drawdown da C6 só cripto, vol baixa, carteira com posições simultâneas.
 Cada trade usa f% do saldo da hora da entrada como margem; o resultado entra no saldo na saída.
-Uso: python tools/kelly.py"""
+Uso: python tools/kelly.py [horas_max]  (padrão 48)"""
 import pathlib, sys
 import numpy as np, pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
@@ -8,7 +8,7 @@ import opt, universe
 from vol_regime import C6
 
 
-def trades(fee=0.0005):
+def trades(fee=0.0005, hold=None):
     P = opt.load(); off = np.array(P["offs"])
     E = opt.Engine(P, (50_000,)); E.regimes()
     vol = pd.Series(E.index_level).pct_change(fill_method=None).rolling(672).std()
@@ -18,7 +18,7 @@ def trades(fee=0.0005):
     E = opt.Engine(P, (50_000,))
     out = []
     for per in opt.SPLITS:
-        t = E.run(C6, per, fee)
+        t = E.run({**C6, "hold": hold or C6["hold"]}, per, fee)
         t["ent"] = t["i"].to_numpy() + off[t["j"].to_numpy()]
         t["sai"] = t["k"].to_numpy() + off[t["j"].to_numpy()]
         t = t[low[t["ent"].to_numpy()]].copy(); t["per"] = per
@@ -42,7 +42,9 @@ def sim(t, f):
 
 
 def main():
-    t, tmin = trades()
+    hold = int(sys.argv[1]) * 4 if len(sys.argv) > 1 else None  # horas -> barras de 15m
+    t, tmin = trades(hold=hold)
+    print(f"saída por tempo: {(hold or C6['hold']) // 4}h")
     anos = (t["sai"].max() - t["ent"].min()) * opt.BAR / (365.25 * 86400e3)
     r = t["pnl"].to_numpy()
     print(f"{len(t)} trades | acerto {np.mean(r > 0):.1%} | média {r.mean():+.1%} | ganho médio {r[r > 0].mean():+.0%} | perda média {r[r < 0].mean():+.0%}")

@@ -19,6 +19,7 @@ NOMES = ROOT / "data/cache/alphax_symbols.json"
 CLASSE = ROOT / "data/cache/alphax_classe.json"
 URL = "https://mapi.alphax.com/api/v1/basic/config_v2?type=futures"
 LIMIAR_FDS = 0.65
+CRIPTO_FORCADO = {"ARIA", "GUA"}  # cripto com pouco movimento no fim de semana (falso "ação")
 
 TERMOS = re.compile(
     r"\b(Inc|Incorporated|Corp|Corporation|ETF|ETN|Ltd|Limited|Holdings?|Trust|plc|Group|Company|Co\.|N\.V\.|"
@@ -90,6 +91,8 @@ def eh_cripto(sym, nome="", spot=frozenset(), fds=np.nan):
     b = base_de(sym)
     if re.match(r"^1000", sym.upper()):  # prefixo 1000/1000000 só existe em memecoins (ex.: 1000CAT != Caterpillar)
         return True
+    if b in CRIPTO_FORCADO:
+        return True
     if b in TRADICIONAIS:
         return False
     if b in spot:
@@ -115,7 +118,7 @@ def classe_alphax(symbols, klines=None, max_age_d=7):
         b = s.replace("-SWAP-USDT", "")
         if not eh_cripto(b, nm.get(b, ""), spot):
             out[s] = False
-        elif base_de(b) in spot or b.startswith("1000"):
+        elif base_de(b) in spot or b.startswith("1000") or base_de(b) in CRIPTO_FORCADO:
             out[s] = True
         elif b not in cache or now - cache[b]["ts"] > max_age_d * 86400:
             falta.append(s)

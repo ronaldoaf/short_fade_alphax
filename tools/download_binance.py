@@ -3,6 +3,7 @@
 Inclui ativos já deslistados (evita viés de sobrevivência).
 Saída: data/cache/binance/15m/<SYM>.csv.gz (t,o,h,l,c,v em USDT) e data/cache/binance/funding/<SYM>.csv
 Uso: python tools/download_binance.py --start 2025-11 --end 2026-11-22
+     python tools/download_binance.py --update --start 2026-11 --end 2026-12-07   (atualização)
 """
 import argparse, io, pathlib, re, urllib.request, zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -62,10 +63,10 @@ def months(a, b):
     return out
 
 
-def fetch(sym, mons, days):
+def fetch(sym, mons, days, update=False):
     p = OUT / "15m" / f"{sym}.csv.gz"
     parts = [pd.read_csv(p)] if p.exists() else []
-    if parts and parts[0]["t"].min() <= pd.Timestamp(mons[0] + "-01").value // 10**6:
+    if parts and not update and parts[0]["t"].min() <= pd.Timestamp(mons[0] + "-01").value // 10**6:
         return sym, -1  # já cobre o período
     for mo in mons:
         raw = get(f"{DATA}data/futures/um/monthly/klines/{sym}/15m/{sym}-15m-{mo}.zip")
@@ -95,6 +96,7 @@ def main():
     p.add_argument("--start", default="2025-11")
     p.add_argument("--end", default="2026-11-22")
     p.add_argument("--workers", type=int, default=16)
+    p.add_argument("--update", action="store_true", help="acrescenta o período aos arquivos existentes")
     a = p.parse_args()
     end = date.fromisoformat(a.end)
     last_month = (end.year, end.month - 1) if end.month > 1 else (end.year - 1, 12)
@@ -106,7 +108,7 @@ def main():
     syms = list_symbols()
     print(len(syms), "símbolos;", mons[0], "a", a.end, flush=True)
     with ThreadPoolExecutor(a.workers) as ex:
-        for k, (s, n) in enumerate(ex.map(lambda s: fetch(s, mons, days), syms), 1):
+        for k, (s, n) in enumerate(ex.map(lambda s: fetch(s, mons, days, a.update), syms), 1):
             if k % 50 == 0:
                 print(k, "/", len(syms), flush=True)
     print("ok")
